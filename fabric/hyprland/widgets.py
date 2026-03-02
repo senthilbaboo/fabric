@@ -4,7 +4,13 @@ from typing import TypeVar
 from collections.abc import Iterable, Callable
 
 from fabric.hyprland.service import Hyprland, HyprlandEvent
-from fabric.core.widgets import WorkspaceButton, Workspaces, ActiveWindow, Language
+from fabric.core.widgets import (
+    WorkspaceButton,
+    Workspaces,
+    ActiveWindow,
+    Language,
+    WorkspaceButtonFactory,
+)
 from fabric.utils.helpers import FormattedString, bulk_connect, truncate
 
 
@@ -19,11 +25,15 @@ def get_hyprland_connection() -> Hyprland:
     return connection
 
 
+def is_special_workspace(ws_name: str) -> bool:
+    return ws_name.startswith("special:")
+
+
 class HyprlandWorkspaces(Workspaces):
     def __init__(
         self,
         buttons: Iterable[WorkspaceButton] | None = None,
-        buttons_factory: Callable[[int], WorkspaceButton | None]
+        buttons_factory: WorkspaceButtonFactory
         | None = Workspaces.default_buttons_factory,
         invert_scroll: bool = False,
         empty_scroll: bool = False,
@@ -52,18 +62,19 @@ class HyprlandWorkspaces(Workspaces):
         self.connect("scroll-event", self.do_handle_scroll)
 
     def on_ready(self):
-        open_workspaces: tuple[int, ...] = tuple(
-            workspace["id"]
+        open_workspaces: list[tuple[int, str]] = list(
+            (workspace["id"], workspace["name"])
             for workspace in json.loads(
                 self.connection.send_command("j/workspaces").reply.decode()
             )
+            if not is_special_workspace(workspace["name"])
         )
         active_workspace = json.loads(
             self.connection.send_command("j/activeworkspace").reply.decode()
         )["id"]
 
-        for id in open_workspaces:
-            self.workspace_created(id)
+        for id, name in open_workspaces:
+            self.workspace_created(id, name)
             if id == active_workspace:
                 self.workspace_activated(id)
         return
@@ -76,12 +87,16 @@ class HyprlandWorkspaces(Workspaces):
     def on_workspace(self, _, event: HyprlandEvent):
         if len(event.data) != 2:
             return
+        if is_special_workspace(event.data[1]):
+            return
         return self.workspace_activated(int(event.data[0]))
 
     def on_create_workspace(self, _, event: HyprlandEvent):
         if len(event.data) != 2:
             return
-        return self.workspace_created(int(event.data[0]))
+        if is_special_workspace(event.data[1]):
+            return
+        return self.workspace_created(int(event.data[0]), event.data[1])
 
     def on_destroy_workspace(self, _, event: HyprlandEvent):
         if len(event.data) != 2:

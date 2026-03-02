@@ -110,10 +110,16 @@ class WorkspaceButton(Button):
         return self.set_label(self._label.format(button=self))
 
 
+class WorkspaceButtonFactory:
+    def __call__(id: int, label: str = None) -> WorkspaceButton | None: ...
+
+
 class Workspaces(EventBox):
     @staticmethod
-    def default_buttons_factory(workspace_id: int):
-        return WorkspaceButton(id=workspace_id, label=str(workspace_id))
+    def default_buttons_factory(workspace_id: int, label: str = None):
+        return WorkspaceButton(
+            id=workspace_id, label=label if label else str(workspace_id)
+        )
 
     @Signal
     def workspace_activated(self, workspace_id: int):
@@ -137,8 +143,8 @@ class Workspaces(EventBox):
         return self.insert_button(btn)
 
     @Signal
-    def workspace_created(self, workspace_id: int):
-        if not (btn := self.lookup_or_bake_button(workspace_id)):
+    def workspace_created(self, workspace_id: int, workspace_label: str = None):
+        if not (btn := self.lookup_or_bake_button(workspace_id, workspace_label)):
             return
 
         btn.empty = False
@@ -180,8 +186,7 @@ class Workspaces(EventBox):
     def __init__(
         self,
         buttons: Iterable[WorkspaceButton] | None = None,
-        buttons_factory: Callable[[int], WorkspaceButton | None]
-        | None = default_buttons_factory,
+        buttons_factory: WorkspaceButtonFactory = default_buttons_factory,
         invert_scroll: bool = False,
         **kwargs,
     ):
@@ -232,9 +237,11 @@ class Workspaces(EventBox):
             self._container.remove(button)
         return button.destroy()
 
-    def lookup_or_bake_button(self, workspace_id: int) -> WorkspaceButton | None:
+    def lookup_or_bake_button(
+        self, workspace_id: int, workspace_label: str = None
+    ) -> WorkspaceButton | None:
         if not (btn := self._buttons.get(workspace_id)) and self._buttons_factory:
-            btn = self._buttons_factory(workspace_id)
+            btn = self._buttons_factory(workspace_id, workspace_label)
         return btn
 
     def do_handle_button_press(self, button: WorkspaceButton):  # TODO: abstract
